@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <title>Gestion Parcelles - Le Méchet (FS25)</title>
+  <link rel="stylesheet" href="style.css?v=7" />
+</head>
+<body>
+  <div id="loginScreen" class="login-screen">
+    <div class="login-box">
+      <h1>🚜 Gestion Parcelles</h1>
+      <p class="subtitle">Map Le Méchet - Farming Simulator 25</p>
+      <input type="text" id="pseudoInput" placeholder="Ton pseudo" maxlength="20" />
+      <input type="password" id="adminKeyInput" placeholder="Clé admin (vide si tu es invité)" />
+      <button id="loginBtn">Entrer</button>
+      <p class="hint">Laisse la clé admin vide si tu es un ami invité.</p>
+      <div id="loginError" class="error-msg"></div>
+      <div id="syncStatus" class="login-mode hidden"></div>
+      <div style="margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); text-align: center;">
+        <button id="joinBtn" class="btn-secondary" style="width:100%;">🔗 Rejoindre avec un code d'invitation</button>
+        <p class="hint" style="margin-top: 8px;">Si l'admin t'a donné un code, colle-le ici.</p>
+      </div>
+      <div style="text-align:center; margin-top:16px; font-size:11px; color:var(--text-muted);">
+        <span id="debugVersion">v9</span>
+        · <a href="#" id="resetLocalBtn" style="color:var(--text-muted);">Réinitialiser les données locales</a>
+      </div>
+    </div>
+  </div>
+
+  <div id="app" class="app hidden">
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo">🚜</span>
+        <div>
+          <h1>Gestion Parcelles</h1>
+          <span class="map-name">Le Méchet</span>
+        </div>
+      </div>
+      <nav class="tabs">
+        <button class="tab active" data-tab="map">🗺️ Carte</button>
+        <button class="tab" data-tab="myfarm">🏡 Ma Ferme</button>
+        <button class="tab" data-tab="parcels">📋 Parcelles</button>
+        <button class="tab" data-tab="farms">🏠 Fermes</button>
+        <button class="tab admin-only hidden" data-tab="admin">⚙️ Admin</button>
+      </nav>
+      <div class="user-info">
+        <span id="syncBadge" class="sync-badge"></span>
+        <span id="userBadge"></span>
+        <button id="logoutBtn" class="btn-secondary">Déconnexion</button>
+      </div>
+    </header>
+
+    <main>
+      <section id="tab-map" class="tab-content active">
+        <div class="map-toolbar">
+          <div class="map-legend" id="mapLegend"></div>
+          <div class="map-actions">
+            <span class="hint">Clique sur une parcelle pour la voir. Clique sur la carte pour en ajouter une.</span>
+          </div>
+        </div>
+        <div class="map-container" id="mapContainer">
+          <img id="mapImage" src="assets/map.jpg" alt="Carte Le Méchet" onerror="this.style.display='none'; document.getElementById('mapFallback').style.display='flex';" />
+          <div id="mapFallback" class="map-fallback">
+            <div>
+              <p>📍 Aucune image de carte trouvée.</p>
+              <p class="hint">Ajoute une image <code>assets/map.jpg</code> dans le dépôt.</p>
+            </div>
+          </div>
+          <div id="parcelsLayer" class="parcels-layer"></div>
+        </div>
+      </section>
+
+      <section id="tab-myfarm" class="tab-content">
+        <div id="myfarmEmpty" class="empty-state">
+          <h2>🏡 Aucune ferme assignée</h2>
+          <p class="hint">L'admin doit t'assigner à une ferme depuis le panel Admin → Joueurs.</p>
+        </div>
+
+        <div id="myfarmContent" class="hidden">
+          <div class="myfarm-header">
+            <div>
+              <h2 id="myfarmName"></h2>
+              <p class="hint" id="myfarmInfo"></p>
+            </div>
+            <div class="myfarm-stats" id="myfarmStats"></div>
+          </div>
+
+          <div class="subtabs">
+            <button class="subtab active" data-subtab="infos">📊 Infos</button>
+            <button class="subtab" data-subtab="journal">📓 Journal</button>
+            <button class="subtab" data-subtab="tasks">✅ Tâches</button>
+            <button class="subtab" data-subtab="inventory">📦 Inventaire</button>
+          </div>
+
+          <div id="subtab-infos" class="subtab-content active">
+            <h3>Parcelles de la ferme</h3>
+            <div id="myfarmParcels" class="myfarm-parcels"></div>
+          </div>
+
+          <div id="subtab-journal" class="subtab-content">
+            <div class="journal-form">
+              <textarea id="journalText" rows="3" placeholder="Qu'as-tu fait sur la ferme aujourd'hui ?"></textarea>
+              <button id="postJournalBtn" class="btn-primary">Publier</button>
+            </div>
+            <div id="journalList" class="journal-list"></div>
+          </div>
+
+          <div id="subtab-tasks" class="subtab-content">
+            <div class="section-header">
+              <h3>Tâches à faire</h3>
+              <button id="addTaskBtn" class="btn-primary">+ Tâche</button>
+            </div>
+            <div class="tasks-filters">
+              <button class="task-filter active" data-filter="all">Toutes</button>
+              <button class="task-filter" data-filter="todo">À faire</button>
+              <button class="task-filter" data-filter="doing">En cours</button>
+              <button class="task-filter" data-filter="done">Faites</button>
+            </div>
+            <div id="tasksList" class="tasks-list"></div>
+          </div>
+
+          <div id="subtab-inventory" class="subtab-content">
+            <div class="section-header">
+              <h3>Inventaire</h3>
+              <button id="addInventoryBtn" class="btn-primary">+ Article</button>
+            </div>
+            <div id="inventoryList" class="inventory-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-parcels" class="tab-content">
+        <div class="section-header">
+          <h2>Toutes les parcelles</h2>
+          <div class="filters">
+            <select id="filterFarm"><option value="">Toutes les fermes</option></select>
+            <input type="text" id="searchParcel" placeholder="Rechercher (n°, culture...)" />
+            <button id="addParcelBtn" class="btn-primary">+ Ajouter parcelle</button>
+          </div>
+        </div>
+        <div class="stats" id="parcelStats"></div>
+        <div class="table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>N°</th>
+                <th>Ferme</th>
+                <th>Hectares</th>
+                <th>Prix (€)</th>
+                <th>€/ha</th>
+                <th>Culture</th>
+                <th>Date achat</th>
+                <th>Notes</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="parcelsTbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="tab-farms" class="tab-content">
+        <div class="section-header">
+          <h2>Fermes</h2>
+          <button id="addFarmBtn" class="btn-primary admin-only hidden">+ Nouvelle ferme</button>
+        </div>
+        <div id="farmsGrid" class="farms-grid"></div>
+      </section>
+
+      <section id="tab-admin" class="tab-content">
+        <div class="section-header">
+          <h2>Administration</h2>
+        </div>
+        <div class="admin-panel">
+
+          <div class="admin-card span-2">
+            <h3>👥 Joueurs</h3>
+            <p class="hint">Liste des pseudos qui se sont connectés. Assigne chaque joueur à une ferme.</p>
+            <div id="playersList" class="players-list"></div>
+          </div>
+
+          <div class="admin-card span-2">
+            <h3>🩺 Diagnostic de la synchronisation</h3>
+            <p class="hint">Vérifie que la sync GitHub fonctionne. Si tes amis ne te voient pas, lance ce diagnostic.</p>
+            <button id="runDiagBtn" class="btn-primary">Lancer le diagnostic</button>
+            <pre id="diagOutput" class="diag-output hidden"></pre>
+          </div>
+
+          <div class="admin-card">
+            <h3>☁️ Synchronisation GitHub</h3>
+            <p class="hint">Partage la base entre toi et tes amis via un dépôt GitHub privé.</p>
+            <div id="ghStatus" class="info-msg"></div>
+            <div class="form-row">
+              <label>Propriétaire (pseudo GitHub)</label>
+              <input type="text" id="ghOwner" placeholder="ex: TonPseudo" />
+            </div>
+            <div class="form-row">
+              <label>Nom du dépôt</label>
+              <input type="text" id="ghRepo" placeholder="ex: fs25-data" />
+            </div>
+            <div class="form-row">
+              <label>Branche</label>
+              <input type="text" id="ghBranch" placeholder="main" value="main" />
+            </div>
+            <div class="form-row">
+              <label>Token GitHub (PAT scope <code>repo</code>)</label>
+              <input type="password" id="ghToken" placeholder="ghp_xxxxxxxxxxxx" />
+              <p class="hint" style="text-align:left; margin-top:6px;">Crée un token sur <a href="https://github.com/settings/tokens/new?scopes=repo&description=FS25-Parcelles" target="_blank">github.com/settings/tokens</a>.</p>
+            </div>
+            <div class="form-inline">
+              <button id="saveGhConfigBtn" class="btn-primary">Activer la sync</button>
+              <button id="disableGhBtn" class="btn-secondary">Désactiver</button>
+            </div>
+            <div style="margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border);">
+              <p class="hint" style="text-align:left; margin-bottom: 8px;"><strong>Code d'invitation pour tes amis :</strong></p>
+              <button id="generateInviteBtn" class="btn-secondary" style="width:100%;">📋 Générer un code d'invitation</button>
+              <textarea id="inviteCode" rows="3" readonly class="hidden" style="margin-top:8px; font-family:monospace; font-size:11px;"></textarea>
+              <p class="hint" style="text-align:left; margin-top: 6px;">Partage ce code (Discord, SMS...) avec tes amis. Ils cliqueront sur "Rejoindre" sur le login.</p>
+            </div>
+          </div>
+
+          <div class="admin-card">
+            <h3>🔑 Clé admin</h3>
+            <p class="hint">Change la clé admin.</p>
+            <div class="form-inline">
+              <input type="password" id="newAdminKey" placeholder="Nouvelle clé admin" />
+              <button id="changeAdminKeyBtn" class="btn-primary">Changer</button>
+            </div>
+            <div id="adminKeyMsg" class="info-msg"></div>
+          </div>
+
+          <div class="admin-card">
+            <h3>📊 Statistiques globales</h3>
+            <div id="globalStats" class="big-stats"></div>
+          </div>
+
+          <div class="admin-card">
+            <h3>💾 Export / Import</h3>
+            <p class="hint">Sauvegarde ou restaure toutes les données (JSON).</p>
+            <div class="form-inline">
+              <button id="exportBtn" class="btn-secondary">⬇ Exporter</button>
+              <button id="importBtn" class="btn-secondary">⬆ Importer</button>
+              <input type="file" id="importFile" accept=".json" hidden />
+            </div>
+          </div>
+
+          <div class="admin-card danger">
+            <h3>⚠️ Zone dangereuse</h3>
+            <p class="hint">Supprime toutes les données. Irréversible.</p>
+            <button id="resetAllBtn" class="btn-danger">Tout réinitialiser</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL PARCELLE -->
+  <div id="parcelModal" class="modal hidden">
+    <div class="modal-content">
+      <header>
+        <h2 id="parcelModalTitle">Nouvelle parcelle</h2>
+        <button class="close-btn" data-close="parcelModal">×</button>
+      </header>
+      <div class="modal-body">
+        <div class="form-row">
+          <label>Numéro de parcelle *</label>
+          <input type="text" id="pNumber" placeholder="ex: 12" />
+        </div>
+        <div class="form-row two-col">
+          <div>
+            <label>Hectares *</label>
+            <input type="number" id="pHectares" step="0.01" min="0" />
+          </div>
+          <div>
+            <label>Prix d'achat (€) *</label>
+            <input type="number" id="pPrice" step="1" min="0" />
+          </div>
+        </div>
+        <div class="form-row">
+          <label>Ferme propriétaire</label>
+          <select id="pFarm"><option value="">— Aucune —</option></select>
+        </div>
+        <div class="form-row two-col">
+          <div>
+            <label>Culture (optionnel)</label>
+            <input type="text" id="pCulture" placeholder="Blé, Maïs, Tournesol..." />
+          </div>
+          <div>
+            <label>Date d'achat</label>
+            <input type="date" id="pDate" />
+          </div>
+        </div>
+        <div class="form-row">
+          <label>Notes</label>
+          <textarea id="pNotes" rows="3"></textarea>
+        </div>
+        <div class="form-row hidden" id="positionInfo">
+          <label>Position sur la carte</label>
+          <span class="hint" id="positionText"></span>
+        </div>
+      </div>
+      <footer>
+        <button class="btn-danger hidden" id="deleteParcelBtn">Supprimer</button>
+        <div class="spacer"></div>
+        <button class="btn-secondary" data-close="parcelModal">Annuler</button>
+        <button class="btn-primary" id="saveParcelBtn">Enregistrer</button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- MODAL FERME -->
+  <div id="farmModal" class="modal hidden">
+    <div class="modal-content">
+      <header>
+        <h2 id="farmModalTitle">Nouvelle ferme</h2>
+        <button class="close-btn" data-close="farmModal">×</button>
+      </header>
+      <div class="modal-body">
+        <div class="form-row">
+          <label>Nom de la ferme *</label>
+          <input type="text" id="fName" placeholder="ex: Ferme du Méchet" />
+        </div>
+        <div class="form-row">
+          <label>Description / propriétaire principal</label>
+          <input type="text" id="fOwner" placeholder="Description libre" />
+        </div>
+        <div class="form-row">
+          <label>Couleur (pour la carte)</label>
+          <input type="color" id="fColor" value="#22c55e" />
+        </div>
+        <div class="form-row">
+          <label>Notes</label>
+          <textarea id="fNotes" rows="3"></textarea>
+        </div>
+      </div>
+      <footer>
+        <button class="btn-danger hidden" id="deleteFarmBtn">Supprimer</button>
+        <div class="spacer"></div>
+        <button class="btn-secondary" data-close="farmModal">Annuler</button>
+        <button class="btn-primary" id="saveFarmBtn">Enregistrer</button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- MODAL JOUEUR -->
+  <div id="playerModal" class="modal hidden">
+    <div class="modal-content">
+      <header>
+        <h2 id="playerModalTitle">Joueur</h2>
+        <button class="close-btn" data-close="playerModal">×</button>
+      </header>
+      <div class="modal-body">
+        <div class="form-row">
+          <label>Pseudo</label>
+          <input type="text" id="plPseudo" />
+        </div>
+        <div class="form-row">
+          <label>Ferme assignée</label>
+          <select id="plFarm"><option value="">— Aucune —</option></select>
+        </div>
+        <div class="form-row">
+          <label>Notes</label>
+          <textarea id="plNotes" rows="2"></textarea>
+        </div>
+      </div>
+      <footer>
+        <button class="btn-danger" id="deletePlayerBtn">Supprimer</button>
+        <div class="spacer"></div>
+        <button class="btn-secondary" data-close="playerModal">Annuler</button>
+        <button class="btn-primary" id="savePlayerBtn">Enregistrer</button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- MODAL TÂCHE -->
+  <div id="taskModal" class="modal hidden">
+    <div class="modal-content">
+      <header>
+        <h2 id="taskModalTitle">Nouvelle tâche</h2>
+        <button class="close-btn" data-close="taskModal">×</button>
+      </header>
+      <div class="modal-body">
+        <div class="form-row">
+          <label>Titre *</label>
+          <input type="text" id="tTitle" placeholder="ex: Récolter parcelle 12" />
+        </div>
+        <div class="form-row">
+          <label>Description</label>
+          <textarea id="tDesc" rows="3"></textarea>
+        </div>
+        <div class="form-row two-col">
+          <div>
+            <label>Statut</label>
+            <select id="tStatus">
+              <option value="todo">À faire</option>
+              <option value="doing">En cours</option>
+              <option value="done">Faite</option>
+            </select>
+          </div>
+          <div>
+            <label>Priorité</label>
+            <select id="tPriority">
+              <option value="low">Basse</option>
+              <option value="med" selected>Moyenne</option>
+              <option value="high">Haute</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <label>Assignée à</label>
+          <input type="text" id="tAssignee" placeholder="Pseudo (laisse vide pour tous)" />
+        </div>
+      </div>
+      <footer>
+        <button class="btn-danger hidden" id="deleteTaskBtn">Supprimer</button>
+        <div class="spacer"></div>
+        <button class="btn-secondary" data-close="taskModal">Annuler</button>
+        <button class="btn-primary" id="saveTaskBtn">Enregistrer</button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- MODAL INVENTAIRE -->
+  <div id="inventoryModal" class="modal hidden">
+    <div class="modal-content">
+      <header>
+        <h2 id="inventoryModalTitle">Article d'inventaire</h2>
+        <button class="close-btn" data-close="inventoryModal">×</button>
+      </header>
+      <div class="modal-body">
+        <div class="form-row">
+          <label>Catégorie</label>
+          <select id="iCategory">
+            <option value="recolte">🌾 Récolte</option>
+            <option value="palette">📦 Palettes</option>
+            <option value="balle_ronde">🌀 Balles rondes</option>
+            <option value="balle_carree">🟥 Balles carrées</option>
+            <option value="materiel">🚜 Matériel</option>
+            <option value="autre">📋 Autre</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label>Nom de l'article *</label>
+          <input type="text" id="iName" placeholder="ex: Blé, Palettes engrais, Foin..." />
+        </div>
+        <div class="form-row two-col">
+          <div>
+            <label>Quantité *</label>
+            <input type="number" id="iQty" step="0.01" min="0" />
+          </div>
+          <div>
+            <label>Unité</label>
+            <input type="text" id="iUnit" placeholder="kg, L, palettes, balles..." />
+          </div>
+        </div>
+        <div class="form-row">
+          <label>Emplacement</label>
+          <input type="text" id="iLocation" placeholder="ex: Hangar nord, silo 2..." />
+        </div>
+        <div class="form-row">
+          <label>Notes</label>
+          <textarea id="iNotes" rows="2"></textarea>
+        </div>
+      </div>
+      <footer>
+        <button class="btn-danger hidden" id="deleteInventoryBtn">Supprimer</button>
+        <div class="spacer"></div>
+        <button class="btn-secondary" data-close="inventoryModal">Annuler</button>
+        <button class="btn-primary" id="saveInventoryBtn">Enregistrer</button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- MODAL REJOINDRE -->
+  <div id="joinModal" class="modal hidden">
+    <div class="modal-content">
+      <header>
+        <h2>🔗 Rejoindre la partie</h2>
+        <button class="close-btn" data-close="joinModal">×</button>
+      </header>
+      <div class="modal-body">
+        <p class="hint" style="text-align:left;">Colle le code d'invitation que l'admin t'a partagé :</p>
+        <div class="form-row">
+          <textarea id="joinCodeInput" rows="4" placeholder="Colle le code ici..." style="font-family: monospace; font-size: 12px;"></textarea>
+        </div>
+        <div id="joinError" class="error-msg"></div>
+      </div>
+      <footer>
+        <div class="spacer"></div>
+        <button class="btn-secondary" data-close="joinModal">Annuler</button>
+        <button class="btn-primary" id="applyJoinBtn">Rejoindre</button>
+      </footer>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="app.js?v=9"></script>
+</body>
+</html>
